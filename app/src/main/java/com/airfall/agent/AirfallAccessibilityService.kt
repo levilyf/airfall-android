@@ -143,11 +143,8 @@ class AirfallAccessibilityService : AccessibilityService() {
             "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
             "recents", "overview" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
             "enter", "return" -> withFocusedNode {
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    it.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
-                } else {
-                    it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                }
+                // Accessibility exposes click, not a portable synthetic Enter key event.
+                it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             }
             "space" -> typeText(" ")
             "backspace", "delete" -> deleteBackward()
