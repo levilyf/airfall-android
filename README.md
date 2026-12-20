@@ -6,16 +6,16 @@ Airfall is a native Android client for a Freefall-compatible computer-use brain.
 
 - Native chat UI with Android speech recognition and optional TextToSpeech replies.
 - Configurable OpenAI-compatible chat endpoint as a chat-only fallback.
-- Configurable secure WebSocket brain endpoint (`wss://host/v1/session`).
+- Configurable brain WebSocket endpoint (`ws://localhost` for the local Termux brain, or `wss://` remotely).
 - Freefall v1-style session creation, text input, command results, confirmation replies, and binary JPEG screen frames.
 - Android MediaProjection screen capture with a persistent foreground notification.
 - Android Accessibility Service for coordinate taps, text entry, basic key actions, and scrolling.
 - Risk confirmations are surfaced in an Android approval dialog. The initial session starts in **dry-run** mode.
-- Stop button closes the brain connection and stops screen capture.
+- In-app Stop button and persistent-notification Stop action close the brain connection and stop screen capture.
 
 ## Important architecture note
 
-The upstream Freefall brain is a separate Python server with dependencies and platform assumptions that are not suitable for blindly embedding inside this Android APK. Airfall connects to a separately hosted Freefall-compatible brain over WSS. This client currently identifies its keyboard semantics as Linux-compatible because upstream Freefall v1 accepts `macos`, `windows`, and `linux`, but does not yet define an Android platform. This is a compatibility bridge, not a claim that upstream officially supports Android.
+The upstream Freefall brain is a separate Python server with dependencies and platform assumptions that are not suitable for embedding inside this Android APK. For a no-hosting setup, Airfall connects to the upstream brain running locally in Termux; a remote WSS deployment is also supported. This client currently identifies its keyboard semantics as Linux-compatible because upstream Freefall v1 accepts `macos`, `windows`, and `linux`, but does not yet define an Android platform. This is a compatibility bridge, not a claim that upstream officially supports Android.
 
 The brain host must:
 1. Run the upstream Freefall brain (or an Android-aware fork) and expose its WebSocket endpoint at `/v1/session`.
@@ -42,7 +42,7 @@ The local WebSocket is allowed only for `localhost`; all other cleartext traffic
 
 Follow [brain/README.md](brain/README.md) to run the pinned Freefall brain behind an authenticated WSS proxy on a Linux server.
 
-The brain URL must use `wss://`. Cleartext traffic is disabled in the app.
+Remote brain URLs must use `wss://`. The only cleartext exception is `ws://localhost` for the Termux brain; all other cleartext traffic is blocked.
 
 ## Build APK
 
