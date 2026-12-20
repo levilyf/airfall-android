@@ -53,8 +53,8 @@ GitHub Actions builds the debug APK on pushes to `main`, pull requests, or manua
 - minSdk 26 (Android 8.0).
 - Kotlin/JVM app with OkHttp; no native inference runtime or mandatory NDK libraries.
 - Intended to support `armeabi-v7a` and `arm64-v8a`.
-- 32-bit support is **not verified** until the APK is installed and exercised on a real 32-bit ARM device.
-- Basic command support: `click x y`, `tap x y`, `type "text"`, `press back|home|recents|enter|space`, `scroll dx dy`, and `wait ms`. Other upstream commands are returned as unsupported.
+- The Android APK is architecture-neutral (no native `.so` libraries), but full 32-bit support is **not verified** until the APK and Termux brain are exercised on a real 32-bit ARM device.
+- Basic command support: `click x y`, `double x y`, `drag x1 y1 x2 y2`, `scroll x y dx dy`, `type "text"`, `open <app-or-url>`, `press back|home|recents|enter|space|backspace|ctrl+a`, and `wait ms`. Hover, element-table actions, clipboard image copy, and other unsupported upstream commands are rejected.
 - Accessibility actions depend on the target app exposing accessible UI. Secure fields and system-protected surfaces may reject automation.
 
 ## Upstream source
