@@ -74,6 +74,7 @@ object BrainClient {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 .putExtra("confirm_id", data.optString("confirm_id"))
                                 .putExtra("summary", data.optString("summary", "The agent wants to perform an action."))
+                                .putExtra("countdown_s", data.optDouble("countdown_s", 0.0))
                             AirfallApp.context.startActivity(intent)
                         }
                         "say" -> listener.onMessage(data.optString("text"))
