@@ -3,6 +3,7 @@ package com.airfall.agent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -33,11 +34,20 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            BrainClient.disconnect()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         createChannel()
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+        val stopPending = PendingIntent.getService(this, 732, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("Airfall is sharing your screen")
             .setContentText("Screen frames are sent to your configured brain connection.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
+            .addAction(Notification.Action.Builder(null, "Stop Airfall", stopPending).build())
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
@@ -82,6 +92,12 @@ class ScreenCaptureService : Service() {
             }
             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
+                val secureField = AirfallAccessibilityService.instance?.hasSecureField() != false
+                if (secureField) {
+                    BrainClient.updateCaptureHold("Accessibility cannot verify that the visible screen has no password field.")
+                    return@setOnImageAvailableListener
+                }
+                BrainClient.updateCaptureHold(null)
                 val plane = image.planes[0]
                 val pixelStride = plane.pixelStride
                 val rowPadding = plane.rowStride - pixelStride * image.width
@@ -128,5 +144,6 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "result_data"
         private const val CHANNEL = "airfall_screen"
         private const val NOTIFICATION_ID = 731
+        private const val ACTION_STOP = "com.airfall.agent.STOP"
     }
 }

@@ -20,6 +20,22 @@ class AirfallAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    fun hasSecureField(): Boolean {
+        val root = rootInActiveWindow ?: return true
+        return try { containsPassword(root) } finally { root.recycle() }
+    }
+
+    private fun containsPassword(node: AccessibilityNodeInfo): Boolean {
+        if (node.isPassword) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = containsPassword(child)
+            child.recycle()
+            if (found) return true
+        }
+        return false
+    }
+
     fun tap(x: Float, y: Float): Boolean = gesture(x, y, x, y)
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean = gesture(x1, y1, x2, y2)
 

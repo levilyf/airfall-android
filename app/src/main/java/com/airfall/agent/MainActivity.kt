@@ -220,6 +220,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
     }
 
     private fun requestScreenCapture() {
+        if (AirfallAccessibilityService.instance == null) {
+            Toast.makeText(this, "Enable Airfall in Accessibility settings before sharing the screen.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!BrainClient.isConnected()) {
             Toast.makeText(this, "Connect to the brain first.", Toast.LENGTH_LONG).show()
             return

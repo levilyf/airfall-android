@@ -28,12 +28,15 @@ object BrainClient {
     @Volatile private var connected = false
     @Volatile private var listener: Listener? = null
     @Volatile private var frameSequence = 0
+    @Volatile private var activeMode = "dry-run"
+    @Volatile private var captureHoldActive = false
 
     fun isConnected(): Boolean = connected
 
     fun connect(url: String, mode: String, token: String, listener: Listener) {
         disconnect()
         this.listener = listener
+        activeMode = mode
         val requestBuilder = Request.Builder().url(url)
         if (token.isNotBlank()) requestBuilder.addHeader("Authorization", "Bearer $token")
         val request = requestBuilder.build()
@@ -62,7 +65,7 @@ object BrainClient {
                     when (type) {
                         "session.created" -> {
                             sessionId = data.optString("session").takeIf { it.isNotBlank() }
-                            listener.onStatus("BRAIN READY · DRY RUN")
+                            listener.onStatus("BRAIN READY · " + activeMode.uppercase())
                         }
                         "computer.label.updated" -> listener.onStatus(data.optString("label", "CONNECTED"))
                         "computer.commands" -> executeCommands(data.optJSONArray("cmds") ?: JSONArray())
@@ -106,6 +109,20 @@ object BrainClient {
 
     fun replyToConfirmation(id: String, approved: Boolean) {
         sendEnvelope("confirm.reply", JSONObject().put("confirm_id", id).put("approved", approved))
+    }
+
+    fun updateCaptureHold(reason: String?) {
+        val held = !reason.isNullOrBlank()
+        if (held == captureHoldActive) return
+        captureHoldActive = held
+        val data = JSONObject()
+            .put("held", JSONArray())
+            .put("pointer", JSONObject().put("x", 0).put("y", 0))
+        if (held) {
+            data.put("frames_held", reason!!.take(200))
+                .put("frames_held_since", SystemClock.elapsedRealtime() / 1000.0)
+        }
+        sendEnvelope("client.state", data)
     }
 
     fun sendFrame(jpeg: ByteArray, width: Int, height: Int) {
@@ -152,6 +169,7 @@ object BrainClient {
     fun disconnect() {
         connected = false
         sessionId = null
+        captureHoldActive = false
         socket?.close(1000, "User stopped Airfall")
         socket = null
     }
