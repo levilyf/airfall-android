@@ -27,12 +27,20 @@ The brain host must:
 
 ## First-run setup
 
-1. Install Airfall and open **Brain** to enter the WSS endpoint.
-2. Tap **Enable control** and enable Airfall under Android Accessibility settings.
-3. Connect to the brain. The client starts in dry-run mode.
-4. Tap **Share screen** and approve Android's screen-capture prompt.
-5. Confirm that the brain receives frames before trying any live actions.
-6. Keep the Stop button available. Screen sharing ends when you stop it or revoke Android's capture permission.
+### Run the Freefall brain on the same phone (no VPS)
+
+1. Install Termux from its official F-Droid or GitHub distribution.
+2. Clone this repository in Termux and run `bash termux/install-brain.sh`. This installs the pinned upstream Freefall brain and its Python dependencies.
+3. Run `bash termux/start-brain.sh`, enter your model provider and API key, and keep the Termux process running.
+4. In Airfall, open **Brain** and connect to `ws://localhost:8765/v1/session`.
+5. Tap **Enable control** and enable Airfall in Android Accessibility settings.
+6. Tap **Share screen** and approve Android's screen-capture prompt.
+
+The local WebSocket is allowed only for `localhost`; all other cleartext traffic remains blocked. The brain binds to loopback and is not exposed to your Wi-Fi or the internet.
+
+### Use a remote brain host instead
+
+Follow [brain/README.md](brain/README.md) to run the pinned Freefall brain behind an authenticated WSS proxy on a Linux server.
 
 The brain URL must use `wss://`. Cleartext traffic is disabled in the app.
 

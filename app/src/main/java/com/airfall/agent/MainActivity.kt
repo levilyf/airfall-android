@@ -150,7 +150,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
     private fun showBrainDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val url = EditText(this).apply {
-            hint = "wss://your-brain-host/v1/session"
+            hint = "ws://localhost:8765/v1/session (Termux) or wss://..."
             setText(prefs.getString("brain_url", "") ?: "")
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
@@ -176,8 +176,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
                 var endpoint = url.text.toString().trim()
                 if (endpoint.endsWith("/")) endpoint = endpoint.dropLast(1)
                 if (!endpoint.endsWith("/v1/session")) endpoint += "/v1/session"
-                if (!endpoint.startsWith("wss://")) {
-                    Toast.makeText(this, "Use wss:// for remote brain connections.", Toast.LENGTH_LONG).show()
+                val localBrain = endpoint.startsWith("ws://localhost:")
+                if (!endpoint.startsWith("wss://") && !localBrain) {
+                    Toast.makeText(this, "Use wss:// remotely, or ws://localhost for the local Termux brain.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 val selectedMode = listOf("dry-run", "guide", "drive")[mode.selectedItemPosition]

@@ -1,6 +1,6 @@
 # Airfall brain host
 
-This folder runs the upstream Freefall Python brain behind Caddy. The Android app connects to Caddy over WSS and authenticates with a bearer token. The brain itself is not bundled into the APK.
+This folder contains an optional remote deployment for the upstream Freefall Python brain. For the no-hosting MVP, use the Termux scripts in `../termux/` to run the brain locally on the same Android phone.
 
 ## Requirements
 

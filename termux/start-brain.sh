@@ -1,0 +1,38 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+
+ROOT="$HOME/.local/share/airfall"
+VENV="$ROOT/venv"
+
+if [ ! -x "$VENV/bin/freefall" ]; then
+    echo "Freefall is not installed. Run bash termux/install-brain.sh first."
+    exit 1
+fi
+
+source "$VENV/bin/activate"
+
+DEFAULT_SPEC="openrouter:anthropic/claude-haiku-5.5"
+read -r -p "Provider spec [$DEFAULT_SPEC]: " SPEC
+SPEC="${SPEC:-$DEFAULT_SPEC}"
+VENDOR="${SPEC%%:*}"
+
+case "$VENDOR" in
+    openai) KEY_NAME="OPENAI_API_KEY" ;;
+    anthropic|claude) KEY_NAME="ANTHROPIC_API_KEY" ;;
+    gemini|google) KEY_NAME="GEMINI_API_KEY" ;;
+    openrouter) KEY_NAME="OPENROUTER_API_KEY" ;;
+    deepseek) KEY_NAME="DEEPSEEK_API_KEY" ;;
+    *) KEY_NAME="" ;;
+esac
+
+if [ -n "$KEY_NAME" ]; then
+    read -r -s -p "API key for $VENDOR: " API_KEY
+    echo
+    export "$KEY_NAME=$API_KEY"
+    unset API_KEY
+fi
+
+echo "[Airfall] Starting Freefall brain on 127.0.0.1:8765"
+echo "Connect Airfall to ws://localhost:8765/v1/session"
+echo "Press Ctrl+C here to stop the brain."
+exec freefall serve --host 127.0.0.1 --port 8765 --provider "$SPEC" --decider local --stt off
