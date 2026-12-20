@@ -45,7 +45,8 @@ class ScreenCaptureService : Service() {
         } else startForeground(NOTIFICATION_ID, notification)
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
-        val data = intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+        @Suppress("DEPRECATION")
+        val data = intent?.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
         if (data == null || resultCode == 0) {
             stopSelf()
             return START_NOT_STICKY
@@ -53,6 +54,9 @@ class ScreenCaptureService : Service() {
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
+            projection?.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { stopSelf() }
+            }, Handler(mainLooper))
             startCapture()
         } catch (e: Exception) {
             stopSelf()

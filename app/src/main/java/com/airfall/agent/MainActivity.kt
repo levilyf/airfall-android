@@ -72,6 +72,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
                 if (!speakReplies && ttsReady) tts.stop()
             }
         }
+        val provider = Button(this).apply {
+            text = "Provider"
+            setTextColor(primary); setBackgroundColor(panel)
+            setOnClickListener { showProviderDialog() }
+        }
         val brain = Button(this).apply {
             text = "Brain"
             setTextColor(bg); setBackgroundColor(accent)
@@ -79,6 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
         }
         header.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         header.addView(voice)
+        header.addView(provider)
         header.addView(brain)
         outer.addView(header)
 
@@ -147,10 +153,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
             setText(prefs.getString("brain_url", "") ?: "")
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
+        val mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Dry Run (safe preview)", "Guide (no actions)", "Background (act)", "Drive (act with confirmation)"))
+            setSelection(prefs.getInt("brain_mode", 0).coerceIn(0, 3))
+        }
         box.addView(url)
+        box.addView(mode)
         AlertDialog.Builder(this)
             .setTitle("Freefall brain connection")
-            .setMessage("Enter a secure WebSocket URL ending in /v1/session. The brain must be running and reachable.")
+            .setMessage("Use a private WSS endpoint. Start with Dry Run. Background and Drive can control apps after you enable Accessibility.")
             .setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Connect") { _, _ ->
@@ -161,8 +173,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
                     Toast.makeText(this, "Use wss:// for remote brain connections.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                prefs.edit().putString("brain_url", endpoint).apply()
-                BrainClient.connect(endpoint, this)
+                val selectedMode = listOf("dry-run", "guide", "background", "drive")[mode.selectedItemPosition]
+                prefs.edit().putString("brain_url", endpoint).putInt("brain_mode", mode.selectedItemPosition).apply()
+                BrainClient.connect(endpoint, selectedMode, this)
+            }
+            .show()
+    }
+
+    private fun showProviderDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fun field(hintText: String, value: String, secret: Boolean = false): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                setText(value)
+                inputType = if (secret) android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            }
+        }
+        val base = field("API base URL", prefs.getString("base_url", "https://api.openai.com/v1") ?: "")
+        val model = field("Model name", prefs.getString("model", "") ?: "")
+        val key = field("API key", keyStore.get(), true)
+        box.addView(base); box.addView(model); box.addView(key)
+        AlertDialog.Builder(this)
+            .setTitle("Chat provider")
+            .setMessage("Used for chat-only mode when no brain is connected.")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit().putString("base_url", base.text.toString().trim())
+                    .putString("model", model.text.toString().trim()).apply()
+                keyStore.save(key.text.toString().trim())
+                Toast.makeText(this, "Provider saved", Toast.LENGTH_SHORT).show()
             }
             .show()
     }

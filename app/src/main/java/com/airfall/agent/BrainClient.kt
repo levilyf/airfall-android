@@ -31,7 +31,7 @@ object BrainClient {
 
     fun isConnected(): Boolean = connected
 
-    fun connect(url: String, listener: Listener) {
+    fun connect(url: String, mode: String, listener: Listener) {
         disconnect()
         this.listener = listener
         val request = Request.Builder().url(url).build()
@@ -42,12 +42,12 @@ object BrainClient {
                 val data = JSONObject()
                     .put("client", "Airfall/0.2")
                     .put("modes", JSONArray().put("dry-run").put("guide").put("background").put("drive"))
-                    .put("mode", "dry-run")
+                    .put("mode", mode)
                     .put("platform", "linux")
                     .put("input_backend", "android-accessibility")
                     .put("capture", "screen")
                     .put("confirmations", true)
-                    .put("drive_consent", false)
+                    .put("drive_consent", mode == "drive")
                     .put("capabilities", JSONArray().put("ax.query").put("ax.elements").put("voice.out"))
                 sendEnvelope("session.create", data)
             }
