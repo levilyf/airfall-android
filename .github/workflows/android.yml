@@ -61,6 +61,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Check Termux installer syntax
+        run: bash -n termux/install-brain.sh termux/start-brain.sh
+
       - name: Validate Docker Compose configuration
         run: |
           cp brain/.env.example brain/.env

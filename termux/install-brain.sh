@@ -11,9 +11,11 @@ echo "[Airfall] Installing Termux build dependencies..."
 pkg update -y
 pkg install -y python git clang rust make pkg-config openssl libffi libjpeg-turbo libpng freetype
 
-mkdir -p "$ROOT"
-if [ ! -d "$SOURCE/.git" ]; then
-    git init "$SOURCE"
+mkdir -p "$ROOT" "$SOURCE"
+git -C "$SOURCE" init
+if git -C "$SOURCE" remote get-url origin >/dev/null 2>&1; then
+    git -C "$SOURCE" remote set-url origin https://github.com/walidboulanouar/freefall.git
+else
     git -C "$SOURCE" remote add origin https://github.com/walidboulanouar/freefall.git
 fi
 
@@ -21,7 +23,7 @@ echo "[Airfall] Fetching pinned upstream Freefall source..."
 git -C "$SOURCE" fetch --depth 1 origin "$FREEFALL_COMMIT"
 git -C "$SOURCE" checkout --force FETCH_HEAD
 
-python -m venv "$VENV"
+python -m venv --clear "$VENV"
 source "$VENV/bin/activate"
 
 export CFLAGS="-I$PREFIX/include ${CFLAGS:-}"

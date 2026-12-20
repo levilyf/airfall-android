@@ -21,6 +21,7 @@ case "$VENDOR" in
     anthropic|claude) KEY_NAME="ANTHROPIC_API_KEY" ;;
     gemini|google) KEY_NAME="GEMINI_API_KEY" ;;
     openrouter) KEY_NAME="OPENROUTER_API_KEY" ;;
+    openai-compatible) KEY_NAME="OPENAI_COMPATIBLE_API_KEY" ;;
     deepseek) KEY_NAME="DEEPSEEK_API_KEY" ;;
     *) KEY_NAME="" ;;
 esac
@@ -31,6 +32,8 @@ if [ -n "$KEY_NAME" ]; then
     export "$KEY_NAME=$API_KEY"
     unset API_KEY
 fi
+
+export FREEFALL_DRIVE_ALLOWED=true
 
 echo "[Airfall] Starting Freefall brain on 127.0.0.1:8765"
 echo "Connect Airfall to ws://localhost:8765/v1/session"
