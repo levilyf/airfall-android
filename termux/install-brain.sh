@@ -39,7 +39,8 @@ echo "This can take a while on 32-bit ARM. Keep Termux open and the phone cool."
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install --no-cache-dir "$SOURCE"
 
-python -c "import freefall, websockets, PIL, pydantic; print('Freefall runtime imports OK')"
+python -c "import freefall.server, freefall.server.session, freefall.server.dispatch, websockets, PIL, pydantic; print('Freefall server imports OK')"
+freefall serve --help >/dev/null
 echo
 echo "[Airfall] Installation complete."
 echo "Next: bash termux/start-brain.sh"
