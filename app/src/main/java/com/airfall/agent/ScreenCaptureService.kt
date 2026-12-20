@@ -58,6 +58,7 @@ class ScreenCaptureService : Service() {
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
         if (data == null || resultCode == 0) {
+            BrainClient.disconnect()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -65,10 +66,18 @@ class ScreenCaptureService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
             projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() { stopSelf() }
+                override fun onStop() {
+                    BrainClient.disconnect()
+                    stopSelf()
+                }
             }, Handler(mainLooper))
             startCapture()
+            if (display == null) {
+                BrainClient.disconnect()
+                stopSelf()
+            }
         } catch (e: Exception) {
+            BrainClient.disconnect()
             stopSelf()
         }
         return START_NOT_STICKY
