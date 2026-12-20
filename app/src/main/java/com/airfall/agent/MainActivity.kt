@@ -221,6 +221,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
     }
 
     private fun requestScreenCapture() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+            Toast.makeText(this, "Grant notification permission, then tap Share screen again. It keeps the emergency Stop action visible.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (AirfallAccessibilityService.instance == null) {
             Toast.makeText(this, "Enable Airfall in Accessibility settings before sharing the screen.", Toast.LENGTH_LONG).show()
             return
@@ -361,5 +367,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
     companion object {
         private const val VOICE_REQUEST = 1001
         private const val SCREEN_REQUEST = 1002
+        private const val NOTIFICATION_REQUEST = 1003
     }
 }
