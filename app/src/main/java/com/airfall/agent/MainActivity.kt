@@ -32,6 +32,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
     private val history = JSONArray()
     private val prefs by lazy { getSharedPreferences("airfall", MODE_PRIVATE) }
     private val keyStore by lazy { SecretStore(this) }
+    private val brainTokenStore by lazy { BrainTokenStore(this) }
 
     private val bg = Color.rgb(13, 15, 20)
     private val panel = Color.rgb(25, 28, 36)
@@ -153,12 +154,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
             setText(prefs.getString("brain_url", "") ?: "")
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
+        val token = EditText(this).apply {
+            hint = "Private access token"
+            setText(brainTokenStore.get())
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
         val mode = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("Dry Run (safe preview)", "Guide (no actions)", "Background (act)", "Drive (act with confirmation)"))
             setSelection(prefs.getInt("brain_mode", 0).coerceIn(0, 3))
         }
         box.addView(url)
+        box.addView(token)
         box.addView(mode)
         AlertDialog.Builder(this)
             .setTitle("Freefall brain connection")
@@ -175,7 +182,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
                 }
                 val selectedMode = listOf("dry-run", "guide", "background", "drive")[mode.selectedItemPosition]
                 prefs.edit().putString("brain_url", endpoint).putInt("brain_mode", mode.selectedItemPosition).apply()
-                BrainClient.connect(endpoint, selectedMode, this)
+                brainTokenStore.save(token.text.toString().trim())
+                BrainClient.connect(endpoint, selectedMode, brainTokenStore.get(), this)
             }
             .show()
     }

@@ -31,10 +31,12 @@ object BrainClient {
 
     fun isConnected(): Boolean = connected
 
-    fun connect(url: String, mode: String, listener: Listener) {
+    fun connect(url: String, mode: String, token: String, listener: Listener) {
         disconnect()
         this.listener = listener
-        val request = Request.Builder().url(url).build()
+        val requestBuilder = Request.Builder().url(url)
+        if (token.isNotBlank()) requestBuilder.addHeader("Authorization", "Bearer $token")
+        val request = requestBuilder.build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connected = true

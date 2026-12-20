@@ -1,0 +1,5 @@
+{${AIRFALL_DOMAIN}} {
+    @unauthorized not header Authorization "Bearer {${AIRFALL_BRAIN_TOKEN}}"
+    respond @unauthorized 401
+    reverse_proxy brain:8765
+}

@@ -1,0 +1,34 @@
+services:
+  brain:
+    build:
+      context: ./brain
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      FREEFALL_DRIVE_ALLOWED: "true"
+      FREEFALL_PROVIDER: ${FREEFALL_PROVIDER:-openrouter:anthropic/claude-haiku-5.5}
+      FREEFALL_DECIDER: local
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set OPENROUTER_API_KEY in .env}
+    expose:
+      - "8765"
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - brain
+    environment:
+      AIRFALL_DOMAIN: ${AIRFALL_DOMAIN:?Set AIRFALL_DOMAIN in .env}
+      AIRFALL_BRAIN_TOKEN: ${AIRFALL_BRAIN_TOKEN:?Set a long random AIRFALL_BRAIN_TOKEN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
