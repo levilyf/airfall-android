@@ -46,14 +46,14 @@ object BrainClient {
                 listener.onStatus("CONNECTED · STARTING SESSION")
                 val data = JSONObject()
                     .put("client", "Airfall/0.2")
-                    .put("modes", JSONArray().put("dry-run").put("guide").put("background").put("drive"))
+                    .put("modes", JSONArray().put("dry-run").put("guide").put("drive"))
                     .put("mode", mode)
                     .put("platform", "linux")
                     .put("input_backend", "android-accessibility")
                     .put("capture", "screen")
                     .put("confirmations", true)
                     .put("drive_consent", mode == "drive")
-                    .put("capabilities", JSONArray().put("ax.query").put("ax.elements").put("voice.out"))
+                    .put("capabilities", JSONArray())
                 sendEnvelope("session.create", data)
             }
 
@@ -144,13 +144,21 @@ object BrainClient {
             val command = commands.optJSONObject(i) ?: continue
             val id = command.optString("cmd_id")
             val line = command.optString("line")
-            val result = AndroidCommandExecutor.execute(line)
+            val commandMode = command.optString("mode", activeMode)
+            val result = when (commandMode) {
+                "dry-run" -> true to "dry_run_only"
+                "guide" -> false to "guide_never_acts"
+                "background", "drive" -> AndroidCommandExecutor.execute(line)
+                else -> false to "unsupported_mode"
+            }
             results.put(JSONObject()
                 .put("cmd_id", id)
                 .put("ok", result.first)
                 .put("at", SystemClock.elapsedRealtime() / 1000.0)
-                .put("observed", JSONObject().put("via", if (result.first) "ax-press" else "noop"))
-                .apply { if (!result.first) put("error", result.second) })
+                .apply {
+                    if (result.second == "dry_run_only") put("observed", JSONObject().put("via", "dry-run"))
+                    else if (!result.first) put("error", result.second)
+                })
         }
         sendEnvelope("computer.command.results", JSONObject().put("results", results))
     }

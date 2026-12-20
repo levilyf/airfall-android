@@ -161,8 +161,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
         }
         val mode = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Dry Run (safe preview)", "Guide (no actions)", "Background (act)", "Drive (act with confirmation)"))
-            setSelection(prefs.getInt("brain_mode", 0).coerceIn(0, 3))
+                listOf("Dry Run (safe preview)", "Guide (no actions)", "Drive (act with confirmation)"))
+            setSelection(prefs.getInt("brain_mode", 0).coerceIn(0, 2))
         }
         box.addView(url)
         box.addView(token)
@@ -180,7 +180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
                     Toast.makeText(this, "Use wss:// for remote brain connections.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                val selectedMode = listOf("dry-run", "guide", "background", "drive")[mode.selectedItemPosition]
+                val selectedMode = listOf("dry-run", "guide", "drive")[mode.selectedItemPosition]
                 prefs.edit().putString("brain_url", endpoint).putInt("brain_mode", mode.selectedItemPosition).apply()
                 brainTokenStore.save(token.text.toString().trim())
                 BrainClient.connect(endpoint, selectedMode, brainTokenStore.get(), this)
