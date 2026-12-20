@@ -45,6 +45,17 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Audit APK package and native ABI contents
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.airfall.agent'"
+          if unzip -Z1 "$APK" | grep -q '^lib/'; then
+            echo "Unexpected native libraries found. Review ABI coverage before release."
+            exit 1
+          fi
+          echo "APK is present, package identity is correct, and no native ABI-specific libraries are bundled."
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -81,3 +92,13 @@ jobs:
 
       - name: Build pinned Freefall brain image
         run: docker build --tag airfall-brain:ci ./brain
+
+      - name: Smoke-test Freefall WebSocket session protocol
+        run: |
+          docker run -d --name airfall-brain-smoke \
+            -e FREEFALL_PROVIDER=fake:demo \
+            -e FREEFALL_DECIDER=local \
+            -e FREEFALL_STT=off \
+            airfall-brain:ci
+          trap 'docker logs airfall-brain-smoke || true; docker rm -f airfall-brain-smoke >/dev/null 2>&1 || true' EXIT
+          timeout 60s docker exec -i airfall-brain-smoke python - < tools/brain_protocol_smoke.py

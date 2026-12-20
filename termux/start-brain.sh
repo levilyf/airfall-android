@@ -27,13 +27,18 @@ case "$VENDOR" in
     ollama) KEY_NAME="OLLAMA_API_KEY" ;;
     dashscope) KEY_NAME="DASHSCOPE_API_KEY" ;;
     typesafe) KEY_NAME="TYPESAFE_API_KEY" ;;
-    *) KEY_NAME="" ;;
+    ollama) KEY_NAME="OLLAMA_API_KEY" ;;
+    *) echo "Unsupported provider vendor: $VENDOR"; exit 2 ;;
 esac
 
 if [ -n "$KEY_NAME" ]; then
-    read -r -s -p "API key for $VENDOR: " API_KEY
+    read -r -s -p "API key for $VENDOR (leave blank only for local Ollama): " API_KEY
     echo
-    export "$KEY_NAME=$API_KEY"
+    if [ -z "$API_KEY" ] && [ "$VENDOR" != "ollama" ]; then
+        echo "An API key is required for $VENDOR."
+        exit 2
+    fi
+    if [ -n "$API_KEY" ]; then export "$KEY_NAME=$API_KEY"; fi
     unset API_KEY
 fi
 

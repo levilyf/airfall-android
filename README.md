@@ -10,7 +10,7 @@ Airfall is a native Android client for a Freefall-compatible computer-use brain.
 - Freefall v1-style session creation, text input, command results, confirmation replies, and binary JPEG screen frames.
 - Android MediaProjection screen capture with a persistent foreground notification.
 - Android Accessibility Service for coordinate taps, text entry, basic key actions, and scrolling.
-- Risk confirmations are surfaced in an Android approval dialog. The initial session starts in **dry-run** mode.
+- Risk confirmations are surfaced as Android notifications with explicit Allow once and Deny actions. The initial session starts in **dry-run** mode.
 - In-app Stop button and persistent-notification Stop action close the brain connection and stop screen capture.
 
 ## Important architecture note
@@ -46,7 +46,7 @@ Remote brain URLs must use `wss://`. The only cleartext exception is `ws://local
 
 ## Build APK
 
-GitHub Actions builds the debug APK on pushes to `main`, pull requests, or manual dispatch. Download the `airfall-debug-apk` artifact from the latest successful workflow run.
+GitHub Actions builds the debug APK on pushes to `main`, pull requests, or manual dispatch. CI audits the APK package and confirms that no native ABI-specific libraries are bundled, then smoke-tests a real Freefall WebSocket session against the pinned brain image. Download the `airfall-debug-apk` artifact from the latest successful workflow run.
 
 ## Compatibility and testing
 
@@ -54,7 +54,7 @@ GitHub Actions builds the debug APK on pushes to `main`, pull requests, or manua
 - Kotlin/JVM app with OkHttp; no native inference runtime or mandatory NDK libraries.
 - Intended to support `armeabi-v7a` and `arm64-v8a`.
 - The Android APK is architecture-neutral (no native `.so` libraries), but full 32-bit support is **not verified** until the APK and Termux brain are exercised on a real 32-bit ARM device.
-- Basic command support: `click x y`, `double x y`, `drag x1 y1 x2 y2`, `scroll x y dx dy`, `type "text"`, `open <app-or-url>`, `press back|home|recents|enter|space|backspace|ctrl+a`, and `wait ms`. Hover, element-table actions, clipboard image copy, and other unsupported upstream commands are rejected.
+- Basic command support: `click x y`, `double x y`, `drag x1 y1 x2 y2`, `scroll x y dx dy`, `type "text"`, `open <app-or-url>`, `press back|home|recents|enter|space|backspace|ctrl+a`, and `wait ms`. Hover, element-table actions, clipboard image copy, drawing overlays, and other unsupported upstream commands are explicitly rejected rather than reported as successful.
 - Accessibility actions depend on the target app exposing accessible UI. Secure fields and system-protected surfaces may reject automation.
 
 ## Upstream source
