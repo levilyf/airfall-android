@@ -80,6 +80,8 @@ class ScreenCaptureService : Service() {
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
         val width = metrics.widthPixels.coerceAtMost(1440)
         val height = (metrics.heightPixels * (width.toFloat() / metrics.widthPixels)).toInt()
+        AirfallCoordinates.scaleX = metrics.widthPixels.toFloat() / width
+        AirfallCoordinates.scaleY = metrics.heightPixels.toFloat() / height
         val density = metrics.densityDpi
         worker = HandlerThread("airfall-screen").also { it.start() }
         val handler = Handler(worker!!.looper)

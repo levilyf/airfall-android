@@ -2,7 +2,11 @@ package com.airfall.agent
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Path
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -36,15 +40,15 @@ class AirfallAccessibilityService : AccessibilityService() {
         return false
     }
 
-    fun tap(x: Float, y: Float): Boolean = gesture(x, y, x, y)
-    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean = gesture(x1, y1, x2, y2)
+    fun tap(x: Float, y: Float): Boolean = gesture(x, y, x, y, 80)
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean = gesture(x1, y1, x2, y2, 350)
 
-    private fun gesture(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
+    private fun gesture(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long): Boolean {
         var success = false
         val latch = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {
             val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
-            val stroke = GestureDescription.StrokeDescription(path, 0, if (x1 == x2 && y1 == y2) 80 else 350)
+            val stroke = GestureDescription.StrokeDescription(path, 0, duration)
             val sent = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(),
                 object : GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) { success = true; latch.countDown() }
@@ -62,11 +66,17 @@ class AirfallAccessibilityService : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             try {
                 val root = rootInActiveWindow
-                val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                    ?: findEditable(root)
+                val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
                 if (node != null) {
-                    val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-                    success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Airfall", text))
+                    success = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                    if (!success) {
+                        val args = Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                        }
+                        success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    }
                     node.recycle()
                 }
                 root?.recycle()
@@ -76,33 +86,66 @@ class AirfallAccessibilityService : AccessibilityService() {
         return success
     }
 
+    fun selectAll(): Boolean = withFocusedNode { node ->
+        val length = node.text?.length ?: 0
+        val args = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length)
+        }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+    }
+
+    fun deleteBackward(): Boolean = withFocusedNode { node ->
+        val value = node.text?.toString() ?: return@withFocusedNode false
+        val start = node.textSelectionStart.coerceAtLeast(0).coerceAtMost(value.length)
+        val end = node.textSelectionEnd.coerceAtLeast(start).coerceAtMost(value.length)
+        if (start == 0 && end == 0) return@withFocusedNode false
+        val from = if (start == end) (start - 1).coerceAtLeast(0) else start
+        val updated = value.removeRange(from, end)
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+        }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun withFocusedNode(action: (AccessibilityNodeInfo) -> Boolean): Boolean {
+        var result = false
+        val latch = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                val root = rootInActiveWindow
+                val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
+                if (node != null) { result = action(node); node.recycle() }
+                root?.recycle()
+            } finally { latch.countDown() }
+        }
+        latch.await(2, TimeUnit.SECONDS)
+        return result
+    }
+
     private fun findEditable(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (root == null) return null
         if (root.isEditable && root.isEnabled) return AccessibilityNodeInfo.obtain(root)
         for (i in 0 until root.childCount) {
-            val found = findEditable(root.getChild(i))
+            val child = root.getChild(i) ?: continue
+            val found = findEditable(child)
+            child.recycle()
             if (found != null) return found
         }
         return null
     }
 
-    fun press(key: String): Boolean {
-        return when (key.lowercase()) {
+    fun press(keyValue: String): Boolean {
+        val key = keyValue.lowercase().replace(" ", "")
+        return when (key) {
             "back", "esc", "escape" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
             "recents", "overview" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
-            "enter", "return", "space" -> {
-                var result = false
-                val latch = CountDownLatch(1)
-                Handler(Looper.getMainLooper()).post {
-                    val root = rootInActiveWindow
-                    val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                    result = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-                    node?.recycle(); root?.recycle(); latch.countDown()
-                }
-                latch.await(2, TimeUnit.SECONDS)
-                result
-            }
+            "enter", "return" -> withFocusedNode { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+            "space" -> typeText(" ")
+            "backspace", "delete" -> deleteBackward()
+            "ctrl+a", "control+a", "cmd+a" -> selectAll()
+            "ctrl+v", "control+v", "cmd+v" -> withFocusedNode { it.performAction(AccessibilityNodeInfo.ACTION_PASTE) }
             else -> false
         }
     }
@@ -112,44 +155,106 @@ class AirfallAccessibilityService : AccessibilityService() {
     }
 }
 
+object AirfallCoordinates {
+    @Volatile var scaleX: Float = 1f
+    @Volatile var scaleY: Float = 1f
+}
+
 object AndroidCommandExecutor {
+    private fun unquote(value: String): String {
+        val raw = value.trim()
+        return try { org.json.JSONArray("[$raw]").getString(0) } catch (_: Exception) { raw.trim('"', '\'') }
+    }
+
     fun execute(line: String): Pair<Boolean, String> {
         val service = AirfallAccessibilityService.instance ?: return false to "accessibility_not_enabled"
-        val parts = line.trim().split(Regex("\\s+"), limit = 3)
-        if (parts.isEmpty()) return false to "bad_command"
+        val raw = line.trim()
+        val firstSpace = raw.indexOfFirst { it.isWhitespace() }
+        val verb = (if (firstSpace < 0) raw else raw.substring(0, firstSpace)).lowercase()
+        val args = if (firstSpace < 0) "" else raw.substring(firstSpace).trim()
+        val values = args.split(Regex("\\s+")).filter { it.isNotBlank() }
+        fun number(index: Int): Float? = values.getOrNull(index)?.toFloatOrNull()
+        fun scaledX(value: Float) = value * AirfallCoordinates.scaleX
+        fun scaledY(value: Float) = value * AirfallCoordinates.scaleY
+        fun result(ok: Boolean, error: String) = ok to if (ok) "" else error
+
         return try {
-            when (parts[0].lowercase()) {
-                "click", "tap" -> {
-                    if (parts.size < 3) false to "bad_command"
-                    else service.tap(parts[1].toFloat(), parts[2].toFloat()).let { it to if (it) "" else "gesture_failed" }
+            when (verb) {
+                "click" -> {
+                    val x = number(0) ?: return false to "click_needs_x_y"
+                    val y = number(1) ?: return false to "click_needs_x_y"
+                    val button = values.getOrNull(2)?.lowercase()
+                    if (button == "right" || button == "middle") return false to "unsupported_touch_button"
+                    val countToken = values.firstOrNull { it.matches(Regex("x[1-3]", RegexOption.IGNORE_CASE)) }
+                    val count = (countToken?.drop(1)?.toIntOrNull() ?: 1).coerceIn(1, 3)
+                    var ok = true
+                    repeat(count) {
+                        if (ok) {
+                            ok = service.tap(scaledX(x), scaledY(y))
+                            if (count > 1) Thread.sleep(100)
+                        }
+                    }
+                    result(ok, "gesture_failed")
                 }
-                "type" -> {
-                    val raw = line.trim().removePrefix("type").trim()
-                    val text = try { org.json.JSONArray("[" + raw + "]").optString(0) } catch (_: Exception) { raw.trim('"') }
-                    service.typeText(text).let { it to if (it) "" else "no_editable_field" }
+                "double" -> {
+                    val x = number(0) ?: return false to "double_needs_x_y"
+                    val y = number(1) ?: return false to "double_needs_x_y"
+                    val first = service.tap(scaledX(x), scaledY(y))
+                    Thread.sleep(100)
+                    result(first && service.tap(scaledX(x), scaledY(y)), "gesture_failed")
                 }
-                "press" -> {
-                    val key = parts.getOrNull(1) ?: return false to "bad_command"
-                    service.press(key).let { it to if (it) "" else "unsupported_key" }
+                "drag" -> {
+                    val x1 = number(0) ?: return false to "drag_needs_four_coordinates"
+                    val y1 = number(1) ?: return false to "drag_needs_four_coordinates"
+                    val x2 = number(2) ?: return false to "drag_needs_four_coordinates"
+                    val y2 = number(3) ?: return false to "drag_needs_four_coordinates"
+                    result(service.swipe(scaledX(x1), scaledY(y1), scaledX(x2), scaledY(y2)), "gesture_failed")
                 }
                 "scroll" -> {
-                    if (parts.size < 3) false to "bad_command"
-                    else {
-                        val dx = parts[1].toFloat(); val dy = parts[2].toFloat()
-                        val metrics = AirfallApp.context.resources.displayMetrics
-                        val cx = metrics.widthPixels / 2f; val cy = metrics.heightPixels / 2f
-                        service.swipe(cx, cy, (cx - dx).coerceIn(0f, metrics.widthPixels.toFloat()), (cy - dy).coerceIn(0f, metrics.heightPixels.toFloat())).let { it to if (it) "" else "gesture_failed" }
-                    }
+                    val x = number(0) ?: return false to "scroll_needs_x_y_dx_dy"
+                    val y = number(1) ?: return false to "scroll_needs_x_y_dx_dy"
+                    val dx = number(2) ?: return false to "scroll_needs_x_y_dx_dy"
+                    val dy = number(3) ?: return false to "scroll_needs_x_y_dx_dy"
+                    result(service.swipe(scaledX(x), scaledY(y), scaledX(x - dx), scaledY(y - dy)), "gesture_failed")
                 }
+                "type" -> result(service.typeText(unquote(args)), "no_editable_field")
+                "press" -> result(service.press(args.replace(" ", "")), "unsupported_key")
+                "open" -> openTarget(unquote(args))
                 "wait" -> {
-                    Thread.sleep((parts.getOrNull(1)?.toLongOrNull() ?: 500L).coerceIn(0L, 5000L))
+                    Thread.sleep((values.firstOrNull()?.toLongOrNull() ?: 500L).coerceIn(0L, 5000L))
                     true to ""
                 }
-                "say", "answer", "inspect", "task" -> true to ""
+                "say", "answer", "done", "task", "note", "inspect", "point" -> true to ""
+                "move" -> false to "touchscreen_has_no_hover"
                 else -> false to "unsupported_command"
             }
         } catch (e: Exception) {
             false to (e.message ?: "command_failed")
         }
+    }
+
+    private fun openTarget(target: String): Pair<Boolean, String> {
+        if (target.isBlank()) return false to "open_needs_target"
+        val context = AirfallApp.context
+        val url = if (target.startsWith("http://") || target.startsWith("https://") || target.startsWith("mailto:")) target
+            else if (target.matches(Regex("[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/.*)?"))) "https://$target" else null
+        if (url != null) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true to ""
+        }
+        val pm = context.packageManager
+        val direct = pm.getLaunchIntentForPackage(target)
+        if (direct != null) {
+            context.startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true to ""
+        }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val match = pm.queryIntentActivities(launcher, 0).firstOrNull {
+            it.loadLabel(pm).toString().equals(target, ignoreCase = true) ||
+                it.activityInfo.packageName.equals(target, ignoreCase = true)
+        } ?: return false to "app_not_found"
+        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false to "app_not_launchable"
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true to ""
     }
 }
