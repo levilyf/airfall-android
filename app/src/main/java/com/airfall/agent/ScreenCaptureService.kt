@@ -1,0 +1,128 @@
+package com.airfall.agent
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import java.io.ByteArrayOutputStream
+
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var display: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var worker: HandlerThread? = null
+    private var lastFrameAt = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        createChannel()
+        val notification = Notification.Builder(this, CHANNEL)
+            .setContentTitle("Airfall is sharing your screen")
+            .setContentText("Screen frames are sent to your configured brain connection.")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else startForeground(NOTIFICATION_ID, notification)
+
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
+        val data = intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+        if (data == null || resultCode == 0) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, data)
+            startCapture()
+        } catch (e: Exception) {
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture() {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        val width = metrics.widthPixels.coerceAtMost(1440)
+        val height = (metrics.heightPixels * (width.toFloat() / metrics.widthPixels)).toInt()
+        val density = metrics.densityDpi
+        worker = HandlerThread("airfall-screen").also { it.start() }
+        val handler = Handler(worker!!.looper)
+        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        reader!!.setOnImageAvailableListener({ source ->
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFrameAt < 700L) {
+                source.acquireLatestImage()?.close()
+                return@setOnImageAvailableListener
+            }
+            val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            try {
+                val plane = image.planes[0]
+                val pixelStride = plane.pixelStride
+                val rowPadding = plane.rowStride - pixelStride * image.width
+                val paddedWidth = image.width + rowPadding / pixelStride
+                val bitmap = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+                bitmap.copyPixelsFromBuffer(plane.buffer)
+                val cropped = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
+                val output = ByteArrayOutputStream()
+                cropped.compress(Bitmap.CompressFormat.JPEG, 55, output)
+                BrainClient.sendFrame(output.toByteArray(), image.width, image.height)
+                bitmap.recycle()
+                cropped.recycle()
+                lastFrameAt = now
+            } catch (_: Exception) {
+            } finally {
+                image.close()
+            }
+        }, handler)
+        display = projection?.createVirtualDisplay(
+            "AirfallCapture", width, height, density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader!!.surface, null, handler
+        )
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL, "Airfall screen sharing", NotificationManager.IMPORTANCE_LOW)
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        display?.release()
+        reader?.close()
+        projection?.stop()
+        worker?.quitSafely()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
+        private const val CHANNEL = "airfall_screen"
+        private const val NOTIFICATION_ID = 731
+    }
+}

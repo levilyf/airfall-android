@@ -1,0 +1,156 @@
+package com.airfall.agent
+
+import android.content.Intent
+import android.os.SystemClock
+import okhttp3.*
+import okio.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+object BrainClient {
+    interface Listener {
+        fun onStatus(status: String)
+        fun onMessage(text: String)
+    }
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var sessionId: String? = null
+    @Volatile private var connected = false
+    @Volatile private var listener: Listener? = null
+    @Volatile private var frameSequence = 0
+
+    fun isConnected(): Boolean = connected
+
+    fun connect(url: String, listener: Listener) {
+        disconnect()
+        this.listener = listener
+        val request = Request.Builder().url(url).build()
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                connected = true
+                listener.onStatus("CONNECTED · STARTING SESSION")
+                val data = JSONObject()
+                    .put("client", "Airfall/0.2")
+                    .put("modes", JSONArray().put("dry-run").put("guide").put("background").put("drive"))
+                    .put("mode", "dry-run")
+                    .put("platform", "linux")
+                    .put("input_backend", "android-accessibility")
+                    .put("capture", "screen")
+                    .put("confirmations", true)
+                    .put("drive_consent", false)
+                    .put("capabilities", JSONArray().put("ax.query").put("ax.elements").put("voice.out"))
+                sendEnvelope("session.create", data)
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    val event = JSONObject(text)
+                    val type = event.optString("type")
+                    val data = event.optJSONObject("data") ?: JSONObject()
+                    when (type) {
+                        "session.created" -> {
+                            sessionId = data.optString("session").takeIf { it.isNotBlank() }
+                            listener.onStatus("BRAIN READY · DRY RUN")
+                        }
+                        "computer.label.updated" -> listener.onStatus(data.optString("label", "CONNECTED"))
+                        "computer.commands" -> executeCommands(data.optJSONArray("cmds") ?: JSONArray())
+                        "confirm.request" -> {
+                            val intent = Intent(AirfallApp.context, ConfirmActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                .putExtra("confirm_id", data.optString("confirm_id"))
+                                .putExtra("summary", data.optString("summary", "The agent wants to perform an action."))
+                            AirfallApp.context.startActivity(intent)
+                        }
+                        "say" -> listener.onMessage(data.optString("text"))
+                        "error" -> listener.onMessage("Brain error: " + data.optString("message", data.optString("code")))
+                        "task.updated" -> {
+                            val summary = data.optString("summary")
+                            if (summary.isNotBlank()) listener.onMessage(summary)
+                        }
+                    }
+                } catch (e: Exception) {
+                    listener.onMessage("Could not read brain message: ${e.message}")
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                connected = false
+                sessionId = null
+                listener.onStatus("BRAIN CONNECTION FAILED")
+                listener.onMessage(t.message ?: "WebSocket connection failed")
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                connected = false
+                sessionId = null
+                listener.onStatus("DISCONNECTED")
+            }
+        })
+    }
+
+    fun sendUserText(text: String) {
+        sendEnvelope("input.text.append", JSONObject().put("text", text))
+    }
+
+    fun replyToConfirmation(id: String, approved: Boolean) {
+        sendEnvelope("confirm.reply", JSONObject().put("confirm_id", id).put("approved", approved))
+    }
+
+    fun sendFrame(jpeg: ByteArray, width: Int, height: Int) {
+        val ws = socket ?: return
+        if (!connected || sessionId == null) return
+        val seq = ++frameSequence
+        val now = SystemClock.elapsedRealtime() / 1000.0
+        sendEnvelope("media.frame.meta", JSONObject()
+            .put("seq", seq).put("width", width).put("height", height)
+            .put("display", 0).put("scale", 1.0).put("captured", now))
+        val packet = ByteBuffer.allocate(13 + jpeg.size).order(ByteOrder.BIG_ENDIAN)
+            .put(1.toByte()).putDouble(now).putInt(seq).put(jpeg).array()
+        ws.send(ByteString.of(*packet))
+    }
+
+    private fun executeCommands(commands: JSONArray) {
+        val results = JSONArray()
+        for (i in 0 until commands.length()) {
+            val command = commands.optJSONObject(i) ?: continue
+            val id = command.optString("cmd_id")
+            val line = command.optString("line")
+            val result = AndroidCommandExecutor.execute(line)
+            results.put(JSONObject()
+                .put("cmd_id", id)
+                .put("ok", result.first)
+                .put("at", SystemClock.elapsedRealtime() / 1000.0)
+                .put("observed", JSONObject().put("via", if (result.first) "ax-press" else "noop"))
+                .apply { if (!result.first) put("error", result.second) })
+        }
+        sendEnvelope("computer.command.results", JSONObject().put("results", results))
+    }
+
+    private fun sendEnvelope(type: String, data: JSONObject) {
+        val ws = socket ?: return
+        val envelope = JSONObject()
+            .put("type", type)
+            .put("id", UUID.randomUUID().toString())
+            .put("session", sessionId ?: JSONObject.NULL)
+            .put("ts", SystemClock.elapsedRealtime() / 1000.0)
+            .put("data", data)
+        ws.send(envelope.toString())
+    }
+
+    fun disconnect() {
+        connected = false
+        sessionId = null
+        socket?.close(1000, "User stopped Airfall")
+        socket = null
+    }
+}

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_description">Allows Airfall to perform actions you explicitly request, after you enable the service in Android Settings.</string>
+</resources>
