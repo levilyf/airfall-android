@@ -79,9 +79,12 @@ object BrainClient {
                         "say" -> listener.onMessage(data.optString("text"))
                         "error" -> listener.onMessage("Brain error: " + data.optString("message", data.optString("code")))
                         "task.updated" -> {
-                            val summary = data.optString("summary")
-                            if (summary.isNotBlank()) listener.onMessage(summary)
+                            val title = data.optString("title")
+                            val state = data.optString("state")
+                            if (title.isNotBlank()) listener.onMessage("[$state] $title")
                         }
+                        "computer.safety.started" -> listener.onStatus("SAFETY CHECK · REVIEWING")
+                        "computer.safety.finished" -> listener.onStatus("SAFETY CHECK · " + data.optString("outcome").uppercase())
                     }
                 } catch (e: Exception) {
                     listener.onMessage("Could not read brain message: ${e.message}")

@@ -23,6 +23,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listener {
     private lateinit var messagesBox: LinearLayout
+    private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
     private lateinit var status: TextView
     private lateinit var tts: TextToSpeech
@@ -115,13 +116,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         outer.addView(actions)
 
-        val scroll = ScrollView(this).apply {
+        chatScroll = ScrollView(this).apply {
             isFillViewport = true; clipToPadding = false
             setPadding(0, dp(8), 0, dp(8))
         }
         messagesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(messagesBox)
-        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        chatScroll.addView(messagesBox)
+        outer.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -337,6 +338,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
             bottomMargin = dp(10); if (role == "user") leftMargin = dp(32) else rightMargin = dp(32)
         }
         messagesBox.addView(card, params)
+        chatScroll.post { chatScroll.fullScroll(android.view.View.FOCUS_DOWN) }
     }
 
     private fun hideKeyboard() {

@@ -7,6 +7,7 @@ This is the zero-VPS option. It runs the actual upstream Freefall Python brain i
 In Termux:
 
 ```bash
+pkg install git -y
 git clone https://github.com/levilyf/airfall-android.git
 cd airfall-android
 bash termux/install-brain.sh

@@ -9,9 +9,11 @@ class ConfirmActivity : Activity() {
         super.onCreate(savedInstanceState)
         val id = intent.getStringExtra("confirm_id").orEmpty()
         val summary = intent.getStringExtra("summary") ?: "The agent wants to perform an action."
+        val countdown = intent.getDoubleExtra("countdown_s", 0.0).toInt()
+        val detail = if (countdown > 0) "$summary\n\nThis approval expires in $countdown seconds." else summary
         AlertDialog.Builder(this)
             .setTitle("Airfall needs approval")
-            .setMessage(summary)
+            .setMessage(detail)
             .setCancelable(false)
             .setNegativeButton("Deny") { _, _ -> BrainClient.replyToConfirmation(id, false); finish() }
             .setPositiveButton("Allow once") { _, _ -> BrainClient.replyToConfirmation(id, true); finish() }
