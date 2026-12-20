@@ -228,8 +228,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, BrainClient.Listen
             Toast.makeText(this, "Connect to the brain first.", Toast.LENGTH_LONG).show()
             return
         }
-        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(manager.createScreenCaptureIntent(), SCREEN_REQUEST)
+        AlertDialog.Builder(this)
+            .setTitle("Share your screen with Airfall?")
+            .setMessage("Your screen will be streamed to the brain host you configured. Airfall pauses frames when Accessibility detects a password field. Screen sharing stays on until you stop it.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue") { _, _ ->
+                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                startActivityForResult(manager.createScreenCaptureIntent(), SCREEN_REQUEST)
+            }
+            .show()
     }
 
     private fun sendMessage() {

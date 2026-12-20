@@ -11,7 +11,7 @@ This folder runs the upstream Freefall Python brain behind Caddy. The Android ap
 
 ## Deploy
 
-1. Copy `.env.example` to `.env` in the repository root.
+1. Copy `brain/.env.example` to `brain/.env`.
 2. Set `AIRFALL_DOMAIN` to your DNS name.
 3. Set `AIRFALL_BRAIN_TOKEN` to a long random secret (at least 32 random bytes).
 4. Set `OPENROUTER_API_KEY` or edit `brain/docker-compose.yml` for another provider.
@@ -28,7 +28,7 @@ The brain is pinned to upstream Freefall commit `67d375713405aab12cea4bc5eadab12
 
 ## Safety
 
-Airfall creates sessions in Dry Run by default. Background and Drive are explicit user choices. The Freefall safety gate remains active and its confirmations are shown in Airfall. This deployment enables Freefall's remote-client Drive permission, so never expose it without the WSS proxy token. Treat screen frames as sensitive data.
+Airfall creates sessions in Dry Run by default. Drive is an explicit user choice; Guide never acts. The Freefall safety gate remains active and its confirmations are shown in Airfall. This deployment enables Freefall's remote-client Drive permission, so never expose it without the WSS proxy token. Treat screen frames as sensitive data.
 
 ## Limits
 

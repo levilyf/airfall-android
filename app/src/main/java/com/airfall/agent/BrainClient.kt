@@ -31,7 +31,7 @@ object BrainClient {
     @Volatile private var activeMode = "dry-run"
     @Volatile private var captureHoldActive = false
 
-    fun isConnected(): Boolean = connected
+    fun isConnected(): Boolean = connected && sessionId != null
 
     fun connect(url: String, mode: String, token: String, listener: Listener) {
         disconnect()
@@ -42,7 +42,6 @@ object BrainClient {
         val request = requestBuilder.build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                connected = true
                 listener.onStatus("CONNECTED · STARTING SESSION")
                 val data = JSONObject()
                     .put("client", "Airfall/0.2")
@@ -65,6 +64,7 @@ object BrainClient {
                     when (type) {
                         "session.created" -> {
                             sessionId = data.optString("session").takeIf { it.isNotBlank() }
+                            connected = sessionId != null
                             listener.onStatus("BRAIN READY · " + activeMode.uppercase())
                         }
                         "computer.label.updated" -> listener.onStatus(data.optString("label", "CONNECTED"))
