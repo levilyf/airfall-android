@@ -161,7 +161,9 @@ object BrainClient {
             val id = command.optString("cmd_id")
             val line = command.optString("line")
             val commandMode = command.optString("mode", activeMode)
-            val result = when (commandMode) {
+            val result = if (captureHoldActive) {
+                false to "screen_capture_paused_for_sensitive_field"
+            } else when (commandMode) {
                 "dry-run" -> true to "dry_run_only"
                 "guide" -> false to "guide_never_acts"
                 "drive" -> AndroidCommandExecutor.execute(line)
