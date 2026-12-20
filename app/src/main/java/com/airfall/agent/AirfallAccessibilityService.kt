@@ -69,14 +69,15 @@ class AirfallAccessibilityService : AccessibilityService() {
                 val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
                 if (node != null) {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                    val args = Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-                    }
-                    success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    // Paste inserts at the current cursor; ACTION_SET_TEXT replaces the whole field.
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Airfall", text))
+                    success = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                    clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
                     if (!success) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Airfall", text))
-                        success = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-                        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                        val args = Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                        }
+                        success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
                     }
                     node.recycle()
                 }
