@@ -23,6 +23,10 @@ case "$VENDOR" in
     openrouter) KEY_NAME="OPENROUTER_API_KEY" ;;
     openai-compatible) KEY_NAME="OPENAI_COMPATIBLE_API_KEY" ;;
     deepseek) KEY_NAME="DEEPSEEK_API_KEY" ;;
+    vercel) KEY_NAME="AI_GATEWAY_API_KEY" ;;
+    ollama) KEY_NAME="OLLAMA_API_KEY" ;;
+    dashscope) KEY_NAME="DASHSCOPE_API_KEY" ;;
+    typesafe) KEY_NAME="TYPESAFE_API_KEY" ;;
     *) KEY_NAME="" ;;
 esac
 

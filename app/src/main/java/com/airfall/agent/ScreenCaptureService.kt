@@ -82,6 +82,8 @@ class ScreenCaptureService : Service() {
         val height = (metrics.heightPixels * (width.toFloat() / metrics.widthPixels)).toInt()
         AirfallCoordinates.scaleX = metrics.widthPixels.toFloat() / width
         AirfallCoordinates.scaleY = metrics.heightPixels.toFloat() / height
+        AirfallCoordinates.maxX = (metrics.widthPixels - 1).coerceAtLeast(0).toFloat()
+        AirfallCoordinates.maxY = (metrics.heightPixels - 1).coerceAtLeast(0).toFloat()
         val density = metrics.densityDpi
         worker = HandlerThread("airfall-screen").also { it.start() }
         val handler = Handler(worker!!.looper)
@@ -105,14 +107,18 @@ class ScreenCaptureService : Service() {
                 val rowPadding = plane.rowStride - pixelStride * image.width
                 val paddedWidth = image.width + rowPadding / pixelStride
                 val bitmap = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
-                bitmap.copyPixelsFromBuffer(plane.buffer)
-                val cropped = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
-                val output = ByteArrayOutputStream()
-                cropped.compress(Bitmap.CompressFormat.JPEG, 55, output)
-                BrainClient.sendFrame(output.toByteArray(), image.width, image.height)
-                bitmap.recycle()
-                cropped.recycle()
-                lastFrameAt = now
+                var cropped: Bitmap? = null
+                try {
+                    bitmap.copyPixelsFromBuffer(plane.buffer)
+                    cropped = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
+                    val output = ByteArrayOutputStream()
+                    cropped.compress(Bitmap.CompressFormat.JPEG, 55, output)
+                    BrainClient.sendFrame(output.toByteArray(), image.width, image.height)
+                    lastFrameAt = now
+                } finally {
+                    cropped?.recycle()
+                    bitmap.recycle()
+                }
             } catch (_: Exception) {
             } finally {
                 image.close()

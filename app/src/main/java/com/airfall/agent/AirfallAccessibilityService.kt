@@ -69,13 +69,14 @@ class AirfallAccessibilityService : AccessibilityService() {
                 val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
                 if (node != null) {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Airfall", text))
-                    success = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                    val args = Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                    }
+                    success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
                     if (!success) {
-                        val args = Bundle().apply {
-                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-                        }
-                        success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Airfall", text))
+                        success = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
                     }
                     node.recycle()
                 }
@@ -141,7 +142,13 @@ class AirfallAccessibilityService : AccessibilityService() {
             "back", "esc", "escape" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
             "recents", "overview" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
-            "enter", "return" -> withFocusedNode { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+            "enter", "return" -> withFocusedNode {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    it.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+                } else {
+                    it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                }
+            }
             "space" -> typeText(" ")
             "backspace", "delete" -> deleteBackward()
             "ctrl+a", "control+a", "cmd+a" -> selectAll()
@@ -158,6 +165,8 @@ class AirfallAccessibilityService : AccessibilityService() {
 object AirfallCoordinates {
     @Volatile var scaleX: Float = 1f
     @Volatile var scaleY: Float = 1f
+    @Volatile var maxX: Float = Float.MAX_VALUE
+    @Volatile var maxY: Float = Float.MAX_VALUE
 }
 
 object AndroidCommandExecutor {
@@ -174,8 +183,8 @@ object AndroidCommandExecutor {
         val args = if (firstSpace < 0) "" else raw.substring(firstSpace).trim()
         val values = args.split(Regex("\\s+")).filter { it.isNotBlank() }
         fun number(index: Int): Float? = values.getOrNull(index)?.toFloatOrNull()
-        fun scaledX(value: Float) = value * AirfallCoordinates.scaleX
-        fun scaledY(value: Float) = value * AirfallCoordinates.scaleY
+        fun scaledX(value: Float) = (value * AirfallCoordinates.scaleX).coerceIn(0f, AirfallCoordinates.maxX)
+        fun scaledY(value: Float) = (value * AirfallCoordinates.scaleY).coerceIn(0f, AirfallCoordinates.maxY)
         fun result(ok: Boolean, error: String) = ok to if (ok) "" else error
 
         return try {
@@ -217,14 +226,21 @@ object AndroidCommandExecutor {
                     val dy = number(3) ?: return false to "scroll_needs_x_y_dx_dy"
                     result(service.swipe(scaledX(x), scaledY(y), scaledX(x - dx), scaledY(y - dy)), "gesture_failed")
                 }
-                "type" -> result(service.typeText(unquote(args)), "no_editable_field")
+                "type" -> {
+                    val text = unquote(args)
+                    if (text.length > 10000) false to "text_too_long"
+                    else result(service.typeText(text), "no_editable_field")
+                }
                 "press" -> result(service.press(args.replace(" ", "")), "unsupported_key")
                 "open" -> openTarget(unquote(args))
                 "wait" -> {
                     Thread.sleep((values.firstOrNull()?.toLongOrNull() ?: 500L).coerceIn(0L, 5000L))
                     true to ""
                 }
-                "say", "answer", "done", "task", "note", "inspect", "point" -> true to ""
+                "release" -> if (args.equals("mouse", true)) true to "" else false to "unsupported_release_target"
+                "say", "done", "task", "note", "inspect" -> true to ""
+                "answer", "point", "circle", "arrow", "highlight", "clear", "box", "ellipse", "line", "stroke", "step", "label", "card", "text", "pen", "marker", "erase" ->
+                    false to "android_overlay_not_implemented"
                 "move" -> false to "touchscreen_has_no_hover"
                 else -> false to "unsupported_command"
             }

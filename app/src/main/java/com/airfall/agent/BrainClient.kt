@@ -42,6 +42,7 @@ object BrainClient {
         val request = requestBuilder.build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (socket !== webSocket) return
                 listener.onStatus("CONNECTED · STARTING SESSION")
                 val data = JSONObject()
                     .put("client", "Airfall/0.2")
@@ -57,6 +58,7 @@ object BrainClient {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (socket !== webSocket) return
                 try {
                     val event = JSONObject(text)
                     val type = event.optString("type")
@@ -65,17 +67,23 @@ object BrainClient {
                         "session.created" -> {
                             sessionId = data.optString("session").takeIf { it.isNotBlank() }
                             connected = sessionId != null
+                            if (connected) {
+                                sendEnvelope("client.state", JSONObject()
+                                    .put("held", JSONArray())
+                                    .put("pointer", JSONObject().put("x", 0).put("y", 0))
+                                    .put("drive_consent", activeMode == "drive"))
+                            }
                             listener.onStatus("BRAIN READY · " + activeMode.uppercase())
                         }
                         "computer.label.updated" -> listener.onStatus(data.optString("label", "CONNECTED"))
                         "computer.commands" -> executeCommands(data.optJSONArray("cmds") ?: JSONArray())
                         "confirm.request" -> {
-                            val intent = Intent(AirfallApp.context, ConfirmActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                .putExtra("confirm_id", data.optString("confirm_id"))
-                                .putExtra("summary", data.optString("summary", "The agent wants to perform an action."))
-                                .putExtra("countdown_s", data.optDouble("countdown_s", 0.0))
-                            AirfallApp.context.startActivity(intent)
+                            ConfirmNotifications.show(
+                                AirfallApp.context,
+                                data.optString("confirm_id"),
+                                data.optString("summary", "The agent wants to perform an action."),
+                                data.optDouble("countdown_s", 0.0).toInt()
+                            )
                         }
                         "say" -> listener.onMessage(data.optString("text"))
                         "error" -> listener.onMessage("Brain error: " + data.optString("message", data.optString("code")))
@@ -93,15 +101,19 @@ object BrainClient {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (socket !== webSocket) return
                 connected = false
                 sessionId = null
+                AirfallApp.context.stopService(Intent(AirfallApp.context, ScreenCaptureService::class.java))
                 listener.onStatus("BRAIN CONNECTION FAILED")
                 listener.onMessage(t.message ?: "WebSocket connection failed")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (socket !== webSocket) return
                 connected = false
                 sessionId = null
+                AirfallApp.context.stopService(Intent(AirfallApp.context, ScreenCaptureService::class.java))
                 listener.onStatus("DISCONNECTED")
             }
         })
@@ -152,7 +164,7 @@ object BrainClient {
             val result = when (commandMode) {
                 "dry-run" -> true to "dry_run_only"
                 "guide" -> false to "guide_never_acts"
-                "background", "drive" -> AndroidCommandExecutor.execute(line)
+                "drive" -> AndroidCommandExecutor.execute(line)
                 else -> false to "unsupported_mode"
             }
             results.put(JSONObject()
@@ -160,7 +172,9 @@ object BrainClient {
                 .put("ok", result.first)
                 .put("at", SystemClock.elapsedRealtime() / 1000.0)
                 .apply {
-                    if (result.second == "dry_run_only") put("observed", JSONObject().put("via", "dry-run"))
+                    if (result.second == "dry_run_only") put("observed", JSONObject()
+                        .put("via", "dry-run")
+                        .put("planned", JSONArray().put(line)))
                     else if (!result.first) put("error", result.second)
                 })
         }
@@ -182,7 +196,8 @@ object BrainClient {
         connected = false
         sessionId = null
         captureHoldActive = false
-        socket?.close(1000, "User stopped Airfall")
+        val oldSocket = socket
         socket = null
+        oldSocket?.close(1000, "User stopped Airfall")
     }
 }
